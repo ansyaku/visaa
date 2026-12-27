@@ -503,6 +503,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const $=id=>document.getElementById(id);
 let store={};try{store=JSON.parse(localStorage.getItem('visa-ck')||'{}')}catch(e){}
 let mode='single';try{mode=localStorage.getItem('visa-mode')||'single'}catch(e){}
+const PUB=/github\.io$/.test(location.hostname);if(PUB)mode='single';
 const save=()=>{try{localStorage.setItem('visa-ck',JSON.stringify(store));localStorage.setItem('visa-mode',mode)}catch(e){}};
 const refList=r=>'<ol>'+r.map(([t,u])=>`<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a><br><span class="u">${esc(u)}</span></li>`).join('')+'</ol>';
 
@@ -594,10 +595,59 @@ function overview(){
  <section class="blk refs"><h2>Referensi umum</h2><p class="sub">Referensi per negara ada di bagian bawah halaman masing-masing negara.</p>${refList(GEN)}</section>`;
 }
 
+
+// ===== Versi publik (github.io): tanpa bagian istri & anak
+const FAM=/istri|pasangan|keluarga|tanggungan|\banak\b|dependant|dependent|F-2|J-2|famille|reunifikasi|nulla osta|couple|menikah|2 org/i;
+const cut=h=>String(h||'').split(/(?<=[.!?])\s+(?=[A-Z<"])/).filter(x=>!FAM.test(x)).join(' ');
+const cutParts=(h,sep)=>String(h||'').split(sep).filter(x=>!FAM.test(x)).join(sep.source?sep.source.replace(/\\s\*|\\/g,''):sep);
+const cutList=(h)=>String(h||'').split(/\s*[;·]\s*/).filter(x=>!FAM.test(x)).join(' · ');
+function pubCountry(k){
+ const c=C[k],x=XF[k],h=HI[k],tl=TL[k];
+ document.documentElement.style.setProperty('--acc',c.color);
+ const figs=c.figs.filter(f=>!FAM.test(f[0]+' '+f[1])).map(f=>[f[0],f[1],cutList(f[2])]);
+ const visa=String(c.visa).split(/,\s*/).filter(z=>!FAM.test(z)).join(', ');
+ $('hero').innerHTML=`<p class="kicker">Visa pelajar PhD</p><h1>${c.name}</h1><p class="visa">${visa}</p><p class="lead">${cut(c.lead)}</p><div class="figs">${figs.map(f=>`<div class="fig"><small>${f[0]}</small><strong>${f[1]}</strong><span>${f[2]}</span></div>`).join('')}</div>`;
+ const steps=c.steps.map(cut).filter(z=>z.trim());
+ const notes=c.notes.map(cut).filter(z=>z.trim());
+ const rows=tl.rows.filter(r=>!FAM.test(r[0]));
+ const docs=c.docs.map((d,i)=>[d,i]).filter(([d])=>d[1]==='a').map(([d,i])=>{const id=k+'-'+i,on=!!store[id];return `<tr class="${on?'done':''}"><td class="ck"><input type="checkbox" id="${id}" data-k="${id}" ${on?'checked':''} aria-label="Sudah siap"></td><td>${String(d[0]).replace(/\s*\([^)]*(istri|couple)[^)]*\)/gi,'')}</td><td>${FAM.test(d[2]||'')?'':(d[2]||'')}</td></tr>`}).join('');
+ const J=[['s-dok','Dokumen'],['s-alur','Alur'],['s-lama','Lama proses'],['s-dana','Dana & asuransi'],['s-cat','Catatan'],['s-ref','Referensi']];
+ $('page').innerHTML=`<div class="jump">${J.map(([i,l])=>`<button data-go="${i}">${l}</button>`).join('')}</div>
+ <section class="blk" id="s-dok"><h2>Daftar dokumen</h2><p class="sub">Centang dokumen yang sudah siap.</p><div class="bar"><span class="prog" id="prog">${prog(k)}</span></div>
+  <div class="tbl"><table class="dt"><thead><tr><th>Siap</th><th>Dokumen</th><th>Keterangan</th></tr></thead><tbody>${docs}</tbody></table></div><p class="note">Centang tersimpan di browser ini saja.</p></section>
+ <section class="blk" id="s-alur"><h2>Alur pengajuan</h2><p class="sub">Urutan langkah dari surat penerimaan sampai tiba.</p><ol class="flow">${steps.map(z=>`<li>${z}</li>`).join('')}</ol></section>
+ <section class="blk" id="s-lama"><h2>Berapa lama sampai visa keluar?</h2><p class="sub">Dihitung sejak surat penerimaan di tangan. Angka ini perkiraan, bisa lebih lama di musim ramai (Juni–Agustus).</p>
+  <div class="grid2"><div class="card"><span class="lbl">Total perkiraan</span><span class="verdict">${cutList(tl.tot)}</span><p><b>Kapan mulai:</b> ${tl.start}</p></div>
+  <div class="card"><span class="lbl">Rincian per tahap</span><dl class="kv">${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></div></div></section>
+ <section class="blk" id="s-dana"><h2>Bukti dana dan asuransi</h2><p class="sub">Apakah dana harus mengendap di rekening, dan bagaimana asuransi dibayar.</p>
+  <div class="grid2"><div class="card"><span class="lbl">Bukti dana: harus di rekening?</span><span class="verdict">${x.d[0]}</span><p>${cut(x.d[1])}</p></div>
+  <div class="card"><span class="lbl">Asuransi: bayar di awal atau bulanan?</span><span class="verdict">${h.a[0]}</span><p>${cut(h.a[1])}</p></div></div></section>
+ <section class="blk" id="s-cat"><h2>Catatan penting</h2><div class="card"><ul class="list">${notes.map(n=>`<li>${n}</li>`).join('')}</ul></div></section>
+ <section class="blk refs" id="s-ref"><h2>Referensi</h2><p class="sub">Situs resmi diutamakan. Semua dicek 27 Desember 2026. Tanda <sup class="s">*</sup> berarti angka dari sumber sekunder atau sedang berubah.</p>${refList(c.refs.concat(h.r,tl.r,GEN).filter(([t])=>!/family|famil|dependant|partner|pasangan|spouse|pregnan|birth|maternity|childbirth|keluarga|reunifikasi|ricongiungimento|bringing/i.test(t)))}</section>`;
+}
+function pubOverview(){
+ document.documentElement.style.setProperty('--acc','#1d3b53');
+ $('hero').innerHTML=`<p class="kicker">Untuk WNI penerima LPDP, mulai studi sekitar 2029</p><h1>Visa pelajar PhD di 13 negara</h1><p class="lead">Ringkasan jenis visa, biaya, dana minimum, dokumen, alur pengajuan, lama proses, dan asuransi untuk program doktor. Pilih negara di menu untuk detailnya.</p>
+ <div class="figs"><div class="fig"><small>Proses tercepat</small><strong>Taiwan</strong><span>±2–4 minggu</span></div><div class="fig"><small>Proses terlama</small><strong>Swiss</strong><span>keputusan oleh kanton, ±2,5–4 bulan</span></div><div class="fig"><small>Bukti dana</small><strong>Tidak ada rekening diblokir</strong><span>surat LPDP umumnya cukup; Inggris: dana mengendap 28 hari bila tanpa sponsor</span></div><div class="fig"><small>Asuransi dibayar di muka</small><strong>Inggris · Australia · Italia</strong><span>IHS, OSHC, SSN tahunan</span></div></div>`;
+ const R={kanada:['Study permit (+CAQ McGill)','CAD 150 + 85','McGill 24.617; McMaster 22.895–23.448*'],amerika:['F-1','USD 350 + 185 + 250*','sesuai I-20 kampus'],inggris:['Student visa','£558 + IHS £776/thn','£1.136–1.483/bln (9 bln)'],swiss:['Visa D + izin B','≈ CHF 88*','ZH 21 rb · BS 24 rb · BE 18 rb*'],italia:['Visto per studio + permesso','€50 + ±€120*','€10.179,85'],spanyol:['Visado de estudios','≈ €80*','€7.200'],prancis:['Passeport talent / VLS-TS','€99 / €50','€615/bln (étudiant)'],swedia:['Izin doktoral','SEK 1.500*','SEK 10.656/bln'],finlandia:['Izin riset','±€500*','€1.210/bln*'],jepang:['Student (ryūgaku)','¥15.000','surat LPDP'],taiwan:['Resident visa + ARC','Rp 990.000*','≥ USD 5.000 (saldo)'],australia:['Subclass 500','AUD 2.500','AUD 29.710*'],selandia:['Fee Paying Student','NZD 850 + IVL 100*','NZD 20.000']};
+ const nm=k=>`<td class="name"><span class="dot" style="background:${C[k].color}"></span><a href="#${k}">${C[k].name}</a></td>`;
+ const J=[['o-cmp','Perbandingan'],['o-lama','Lama proses'],['o-dana','Dana & asuransi'],['o-dok','Dokumen umum']];
+ $('page').innerHTML=`<div class="jump">${J.map(([i,l])=>`<button data-go="${i}">${l}</button>`).join('')}</div>
+ <section class="blk" id="o-cmp"><h2>Perbandingan cepat</h2><p class="sub">Klik nama negara untuk membuka halaman detailnya.</p><div class="tbl scroll"><table class="cmp"><thead><tr><th>Negara</th><th>Visa</th><th>Biaya utama</th><th>Dana hidup / thn</th><th>Lama sampai visa keluar</th></tr></thead><tbody>${ORDER.map(k=>`<tr>${nm(k)}${R[k].map(z=>`<td>${star(z)}</td>`).join('')}<td>${cutList(TL[k].tot)}</td></tr>`).join('')}</tbody></table></div></section>
+ <section class="blk" id="o-lama"><h2>Lama proses sampai visa keluar</h2><p class="sub">Perkiraan dalam minggu, sejak surat penerimaan sampai visa di tangan.</p>
+  <div class="card chart">${ORDER.slice().sort((a,b)=>TL[a].w[1]-TL[b].w[1]).map(k=>{const [lo,hi]=TL[k].w,M=20;return `<div class="crow"><a href="#${k}" class="cname"><span class="dot" style="background:${C[k].color}"></span>${C[k].name}</a><div class="ctrack"><div class="cbar" style="left:${lo/M*100}%;width:${(hi-lo)/M*100}%;background:${C[k].color}"></div></div><span class="cval">${lo}–${hi} mgg</span></div>`}).join('')}
+  <div class="crow axis"><span></span><div class="ctrack ax">${[0,4,8,12,16,20].map(v=>`<span style="left:${v/20*100}%">${v}</span>`).join('')}</div><span class="cval">minggu</span></div></div></section>
+ <section class="blk" id="o-dana"><h2>Bukti dana dan asuransi</h2><p class="sub">Tidak ada negara yang mewajibkan rekening diblokir seperti Sperrkonto Jerman.</p><div class="tbl scroll"><table class="cmp"><thead><tr><th>Negara</th><th>Bukti dana</th><th>Asuransi dibayar</th></tr></thead><tbody>${ORDER.map(k=>`<tr>${nm(k)}<td>${XF[k].d[0]}</td><td>${HI[k].a[0]}</td></tr>`).join('')}</tbody></table></div></section>
+ <section class="blk" id="o-dok"><h2>Dokumen yang hampir selalu diminta</h2><p class="sub">Daftar lengkap per negara ada di halaman masing-masing.</p>
+  <div class="grid2"><div class="card"><h3>Dokumen inti</h3><ul class="list"><li>Paspor dengan masa berlaku panjang</li><li>Surat penerimaan / I-20 / CAS / CoE / COE / convention d'accueil</li><li>Surat jaminan LPDP (bahasa Inggris)</li><li>Ijazah, transkrip, CV, skor bahasa</li><li>Asuransi kesehatan</li><li>Pas foto, biometrik, dan di beberapa negara medical check, tes TB, serta SKCK</li></ul></div>
+  <div class="card"><h3>Berlaku untuk semua negara</h3><ul class="list"><li>Dokumen Indonesia (SKCK, ijazah) diapostil di AHU, tidak lagi dilegalisasi di kedutaan.</li><li>Terjemahan oleh penerjemah tersumpah.</li><li>Minta surat LPDP yang menyebut program, durasi, biaya kuliah, dan tunjangan hidup.</li><li>Simpan scan PDF semua dokumen.</li></ul></div></div></section>
+ <section class="blk refs"><h2>Referensi umum</h2><p class="sub">Referensi per negara ada di bagian bawah halaman masing-masing negara.</p>${refList(GEN)}</section>`;
+}
+
 function route(){
  const h=location.hash.slice(1),k=C[h]?h:'ringkasan';
  document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+k?'page':'false'));
- k==='ringkasan'?overview():country(k);
+ k==='ringkasan'?(PUB?pubOverview():overview()):(PUB?pubCountry(k):country(k));
  window.scrollTo(0,0);
 }
 document.addEventListener('change',e=>{const id=e.target.dataset?.k;if(!id)return;store[id]=e.target.checked;save();e.target.closest('tr').classList.toggle('done',e.target.checked);const k=location.hash.slice(1);if(C[k])$('prog').textContent=prog(k)});
